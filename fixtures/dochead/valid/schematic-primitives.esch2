@@ -1,0 +1,11 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"SCH_PAGE","uuid":"0123456789abcdef","client":"0123456789abcdef"}|
+{"type":"META","ticket":2,"id":"META"}||{"schematic":"0123456789abcdef","title":"Sheet1","source":"","zIndex":null}|
+{"type":"CANVAS","ticket":3,"id":"CANVAS"}||{"originX":0,"originY":0,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":4,"id":"1111111111111111"}||{"zIndex":0,"yAxisDirection":"up","locked":false}|
+{"type":"LINE","ticket":5,"id":"2222222222222222"}||{"lineGroup":"1111111111111111","startX":0,"startY":0,"endX":100,"endY":0,"yAxisDirection":"up","strokeColor":null,"strokeStyle":null,"fillColor":"","strokeWidth":null,"fillStyle":null}|
+{"type":"ATTR","ticket":6,"id":"3333333333333333"}||{"zIndex":0,"parentId":"1111111111111111","key":"NET","value":"VCC","keyVisible":false,"valueVisible":true,"x":100,"y":10,"rotation":0,"color":null,"fillColor":null,"fontFamily":null,"fontSize":null,"underline":null,"italic":null,"fontWeight":null,"align":"LEFT_BOTTOM","strikeout":null}|
+{"type":"TEXT","ticket":7,"id":"4444444444444444"}||{"zIndex":0,"x":0,"y":-20,"rotation":0,"value":"Hello","color":null,"fillColor":null,"fontFamily":null,"fontSize":null,"strikeout":null,"underline":null,"italic":null,"fontWeight":null,"align":"LEFT_BOTTOM"}|
+{"type":"RECT","ticket":8,"id":"5555555555555555"}||{"locked":false,"zIndex":0,"yAxisDirection":"up","dotX1":0,"dotY1":0,"dotX2":50,"dotY2":50,"radiusX":0,"radiusY":0,"rotation":0,"strokeColor":null,"strokeStyle":null,"fillColor":null,"strokeWidth":null,"fillStyle":null}|
+{"type":"POLY","ticket":9,"id":"6666666666666666"}||{"locked":false,"zIndex":0,"yAxisDirection":"up","points":[{"x":0,"y":0},{"x":10,"y":10},{"x":20,"y":0}],"closed":true,"startShape":null,"endShape":null,"strokeColor":null,"strokeStyle":null,"fillColor":null,"strokeWidth":null,"fillStyle":null}|
+{"type":"CIRCLE","ticket":10,"id":"7777777777777777"}||{"zIndex":0,"yAxisDirection":"up","centerX":100,"centerY":100,"radius":10,"strokeColor":null,"strokeStyle":null,"fillColor":null,"strokeWidth":null,"fillStyle":null}|
+{"type":"ARC","ticket":11,"id":"8888888888888888"}||{"locked":false,"zIndex":0,"yAxisDirection":"up","startX":0,"startY":0,"referX":5,"referY":5,"endX":10,"endY":0,"strokeColor":null,"strokeStyle":null,"fillColor":null,"strokeWidth":null,"fillStyle":null}|
