@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CASE1_TEMPLATES, case1, resolveDesign, type Design } from '../../eda-engine/src/index.ts'
 import type { ReadbackResult } from '../../eda-bridge/src/readback.ts'
+import type { ExportResult } from '../../eda-bridge/src/export.ts'
 import type { ValidateResult } from '../../eda-bridge/src/validate.ts'
 import { buildCase1 } from '../src/build.ts'
 
@@ -188,6 +189,104 @@ test('buildCase1: validate 抛错与 ok:false 均不抛出并记录', async () =
     const report = await buildCase1({ outDir: outDir2, deps: { validate: stubs.validate, readback: stubs.readback }, lcedaBin: 'fake-lceda' })
     assert.equal(report.ok, false)
     assert.equal(report.validations.schematic?.ok, false)
+  } finally {
+    rmSync(dir2, { recursive: true, force: true })
+  }
+})
+
+function makeExportResult(outDir: string, overrides: Partial<ExportResult> = {}): ExportResult {
+  return {
+    ok: true,
+    outDir,
+    formats: ['gerber'],
+    files: [{
+      format: 'gerber',
+      id: 'gerber',
+      file: join(outDir, 'pcb-gerber.zip'),
+      name: 'Gerber',
+      type: 'application/zip',
+      size: 10,
+      saved: true,
+      exists: true,
+      bytes: 10,
+    }],
+    errors: [],
+    ...overrides,
+  }
+}
+
+test('buildCase1: export 选项调用导出并写入报告', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wish-pipeline-'))
+  const outDir = join(dir, 'out')
+  try {
+    const stubs = makeStubs()
+    const exportCalls: Array<{ eprj3Path: string; outDir: string; formats?: string[]; timeoutMs?: number }> = []
+    const exportStub = async (
+      _bin: string,
+      opts: { eprj3Path: string; outDir: string; formats?: string[]; timeoutMs?: number },
+    ): Promise<ExportResult> => {
+      exportCalls.push(opts)
+      return makeExportResult(opts.outDir)
+    }
+    const report = await buildCase1({
+      outDir,
+      export: true,
+      deps: { validate: stubs.validate, readback: stubs.readback, export: exportStub },
+      lcedaBin: 'fake-lceda',
+    })
+    assert.equal(exportCalls.length, 1)
+    assert.equal(exportCalls[0].eprj3Path, report.project.eprj3)
+    assert.equal(exportCalls[0].outDir, join(outDir, 'exports'))
+    assert.equal(exportCalls[0].timeoutMs, 180000)
+    assert.equal(report.exports?.ok, true)
+    assert.equal(report.ok, true, JSON.stringify(report.errors))
+    assert.deepEqual(report.errors, [])
+    assert.equal(report.outputs.exportsDir, join(outDir, 'exports'))
+    const parsed = JSON.parse(readFileSync(join(outDir, 'report.json'), 'utf8'))
+    assert.equal(parsed.exports.ok, true)
+    assert.equal(parsed.ok, true)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('buildCase1: 导出失败或抛错时 ok=false 且 errors 带 export 前缀', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wish-pipeline-'))
+  const outDir = join(dir, 'out')
+  try {
+    const stubs = makeStubs()
+    const failing = async (_bin: string, opts: { outDir: string }): Promise<ExportResult> =>
+      makeExportResult(opts.outDir, { ok: false, errors: ['bom.csv: 未返回'] })
+    const report = await buildCase1({
+      outDir,
+      export: true,
+      deps: { validate: stubs.validate, readback: stubs.readback, export: failing },
+      lcedaBin: 'fake-lceda',
+    })
+    assert.equal(report.ok, false)
+    assert.ok(report.errors.some(e => e.startsWith('export:') && e.includes('bom.csv: 未返回')), JSON.stringify(report.errors))
+    assert.equal(report.exports?.ok, false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+
+  const dir2 = mkdtempSync(join(tmpdir(), 'wish-pipeline-'))
+  const outDir2 = join(dir2, 'out')
+  try {
+    const stubs = makeStubs()
+    const throwing = async (): Promise<ExportResult> => {
+      throw new Error('boom')
+    }
+    const report = await buildCase1({
+      outDir: outDir2,
+      export: true,
+      deps: { validate: stubs.validate, readback: stubs.readback, export: throwing },
+      lcedaBin: 'fake-lceda',
+    })
+    assert.equal(report.ok, false)
+    assert.ok(report.errors.some(e => /export:.*boom/.test(e)), JSON.stringify(report.errors))
+    assert.equal(report.exports, null)
+    assert.equal(existsSync(join(outDir2, 'report.json')), true)
   } finally {
     rmSync(dir2, { recursive: true, force: true })
   }

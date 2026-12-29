@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node ./bin/wish-easyeda.mjs",
     "test": "node --test \"packages/*/test/*.test.ts\"",
-    "build:case1": "node packages/eda-pipeline/src/cli.ts"
+    "build:case1": "node packages/eda-pipeline/src/cli.ts",
+    "verify:case1-export": "node scripts/verify-case1-export.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh": "0.4.0-rc.1"

@@ -18,16 +18,16 @@ function fakeCtx() {
   }
 }
 
-test('注册 4 个 EDA 工具', () => {
+test('注册 5 个 EDA 工具', () => {
   const { ctx, tools } = fakeCtx()
   apply(ctx as any)
-  assert.deepEqual(tools.map((d: any) => d.name), ['wish_plan', 'wish_build', 'board_inspect', 'board_check'])
+  assert.deepEqual(tools.map((d: any) => d.name), ['wish_plan', 'wish_build', 'board_inspect', 'board_check', 'board_export'])
 })
 
 test('lock:false 时仍注册工具', () => {
   const { ctx, tools } = fakeCtx()
   apply(ctx as any, { lock: false })
-  assert.equal(tools.length, 4)
+  assert.equal(tools.length, 5)
 })
 
 test('注册域提示段', () => {

@@ -1,12 +1,24 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { planCase1, type PlanCard } from '../../eda-engine/src/index.ts'
 import { buildCase1, type BuildReport } from '../../eda-pipeline/src/build.ts'
+import { exportBoard, type ExportFile, type ExportResult } from '../../eda-bridge/src/export.ts'
 
 export interface ToolDeps {
   build?: (opts: { outDir: string }) => Promise<BuildReport>
+  export?: (opts: { eprj3Path: string; outDir: string; formats?: string[] }) => Promise<ExportResult>
   outRoot?: string
   now?: () => number
+}
+
+export interface BoardExportResult {
+  ok: boolean
+  formats: string[]
+  outDir: string | null
+  manifestPath: string | null
+  files: ExportFile[]
+  errors: string[]
 }
 
 export interface LastBuild {
@@ -130,8 +142,28 @@ function renderCheck(value: CheckResult): string {
   return lines.join('\n')
 }
 
+function renderExport(value: BoardExportResult): string {
+  const lines = [
+    `制造文件导出: ${value.ok ? 'OK' : 'FAILED'}`,
+    `目录：${value.outDir ?? '未导出'}`,
+  ]
+  if (value.manifestPath) lines.push(`清单：${value.manifestPath}`)
+  if (value.files.length > 0) {
+    lines.push('文件：', ...value.files.map(f => `- ${f.format}/${f.id} -> ${f.file}（${f.bytes ?? 0} 字节）`))
+  }
+  if (value.errors.length > 0) {
+    lines.push('错误：', ...value.errors.map(e => `- ${e}`))
+  }
+  lines.push(JSON.stringify(value))
+  return lines.join('\n')
+}
+
 export function createTools(deps: ToolDeps = {}) {
   const build = deps.build ?? buildCase1
+  const exportFn =
+    deps.export ??
+    ((o: { eprj3Path: string; outDir: string; formats?: string[] }) =>
+      exportBoard(process.env.WISH_LCEDA_BIN ?? 'lceda-pro', o))
   const now = deps.now ?? Date.now
   const plans = new Map<string, PlanCard>()
   let counter = 0
@@ -184,6 +216,16 @@ export function createTools(deps: ToolDeps = {}) {
         errors: report.errors,
         reportPath: report.outputs.report,
       }
+    },
+    async exportBoard(args: { formats?: string[] } | null | undefined): Promise<BoardExportResult> {
+      if (!last) return { ok: false, formats: [], outDir: null, manifestPath: null, files: [], errors: ['尚未构建，先调用 wish_build'] }
+      const outDir = join(last.outDir, 'exports')
+      const formats = args?.formats && args.formats.length > 0 ? args.formats : undefined
+      const res = await exportFn({ eprj3Path: last.report.project.eprj3, outDir, formats })
+      mkdirSync(outDir, { recursive: true })
+      const manifestPath = join(outDir, 'manifest.json')
+      writeFileSync(manifestPath, JSON.stringify(res, null, 2))
+      return { ok: res.ok, formats: res.formats, outDir, manifestPath, files: res.files, errors: res.errors }
     },
   }
 
@@ -244,6 +286,23 @@ export function createTools(deps: ToolDeps = {}) {
       async execute(_args, exec) {
         exec.signal?.throwIfAborted?.()
         return handlers.check()
+      },
+    }),
+    defineTool({
+      name: 'board_export',
+      description: '对最近一次构建导出制造文件（Gerber、BOM、PickAndPlace、STEP、原理图 PDF/PNG/SVG、PCB PDF、DXF），返回导出清单。',
+      timeoutMs: 300000,
+      parameters: {
+        formats: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '可选；要导出的格式子集，如 ["gerber","bom","pnp"]；省略=全部（gerber/bom/pnp/step/sch-pdf/sch-png/sch-svg/pcb-pdf/dxf）',
+        },
+      },
+      output: { schema: OUTPUT_SCHEMA, render: (_args, value) => [{ type: 'text', text: renderExport(value as BoardExportResult) }] },
+      async execute(args, exec) {
+        exec.signal?.throwIfAborted?.()
+        return handlers.exportBoard(args)
       },
     }),
   ]

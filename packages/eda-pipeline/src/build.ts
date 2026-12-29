@@ -12,12 +12,14 @@ import {
   type CheckResult,
 } from '../../eda-engine/src/index.ts'
 import { readbackProject, type ReadbackOptions, type ReadbackResult } from '../../eda-bridge/src/readback.ts'
+import { exportBoard, type ExportOptions, type ExportResult } from '../../eda-bridge/src/export.ts'
 import { validateFile, type ValidateResult } from '../../eda-bridge/src/validate.ts'
 import type { Runner } from '../../eda-bridge/src/run.ts'
 
 export interface BuildDeps {
   validate: (bin: string, filePath: string, opts?: { runner?: Runner; timeoutMs?: number }) => Promise<ValidateResult>
   readback: (bin: string, opts: ReadbackOptions) => Promise<ReadbackResult>
+  export?: (bin: string, opts: ExportOptions) => Promise<ExportResult>
 }
 
 export interface BuildOptions {
@@ -26,6 +28,8 @@ export interface BuildOptions {
   runner?: Runner
   timeoutMs?: number
   deps?: Partial<BuildDeps>
+  export?: boolean
+  exportFormats?: string[]
 }
 
 interface ArtifactSummary {
@@ -52,7 +56,8 @@ export interface BuildReport {
     bomFiles: ArtifactSummary[]
     imageFiles: ArtifactSummary[]
   }
-  outputs: { report: string; artifactsDir: string; projectDir: string; eprj3: string }
+  exports?: ExportResult | null
+  outputs: { report: string; artifactsDir: string; projectDir: string; eprj3: string; exportsDir?: string }
   errors: string[]
 }
 
@@ -66,7 +71,7 @@ export async function buildCase1(opts: BuildOptions): Promise<BuildReport> {
   mkdirSync(outDir, { recursive: true })
 
   const bin = opts.lcedaBin ?? process.env.WISH_LCEDA_BIN ?? 'lceda-pro'
-  const deps: BuildDeps = { validate: validateFile, readback: readbackProject, ...opts.deps }
+  const deps: BuildDeps = { validate: validateFile, readback: readbackProject, export: exportBoard, ...opts.deps }
   const errors: string[] = []
 
   const design = resolveDesign('case1', case1(), CASE1_TEMPLATES)
@@ -154,14 +159,35 @@ export async function buildCase1(opts: BuildOptions): Promise<BuildReport> {
     if (!validBom('sch') || !validBom('pcb')) errors.push('missing BOM export')
   }
 
+  let exports: ExportResult | null = null
+  let exportsDir: string | undefined
+  if (opts.export) {
+    exportsDir = join(outDir, 'exports')
+    try {
+      exports = await deps.export(bin, {
+        eprj3Path: written.eprj3Path,
+        outDir: exportsDir,
+        formats: opts.exportFormats,
+        timeoutMs: opts.timeoutMs ?? 180000,
+        runner: opts.runner,
+      })
+      for (const err of exports.errors) errors.push(`export: ${err}`)
+    } catch (e) {
+      errors.push(`export: ${msg(e)}`)
+    }
+  }
+
   const ok =
     errors.length === 0 &&
     validations.schematic?.ok === true &&
     validations.pcb?.ok === true &&
     checks.length > 0 &&
-    checks.every(c => c.ok)
+    checks.every(c => c.ok) &&
+    (!opts.export || (exports !== null && exports.ok && exports.errors.length === 0))
 
   const reportPath = join(outDir, 'report.json')
+  const outputs: BuildReport['outputs'] = { report: reportPath, artifactsDir, projectDir, eprj3: written.eprj3Path }
+  if (exportsDir !== undefined) outputs.exportsDir = exportsDir
   const report: BuildReport = {
     ok,
     design: 'case1',
@@ -173,7 +199,8 @@ export async function buildCase1(opts: BuildOptions): Promise<BuildReport> {
     validations,
     checks,
     readback: readbackSummary,
-    outputs: { report: reportPath, artifactsDir, projectDir, eprj3: written.eprj3Path },
+    exports,
+    outputs,
     errors,
   }
   writeFileSync(reportPath, JSON.stringify(report, null, 2))
