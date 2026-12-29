@@ -1,5 +1,6 @@
 import { CASE1_TEMPLATES, case1 } from './blocks/index.ts'
 import { resolveDesign } from './design.ts'
+import { CASE1_BOARD } from './pcb/layout.ts'
 
 export interface PlanCard {
   design: 'case1'
@@ -27,7 +28,7 @@ export function planCase1(request: string): PlanCard {
   const assumptions = [
     '充电电流按默认 500mA（R_PROG=2.4kΩ）',
     '电池按单节 1S 锂电（JST-PH-2P 接口）',
-    '未指定板框，按 6000×4000 mil 双层板布局布线',
+    `未指定板框，按 ${CASE1_BOARD.w}×${CASE1_BOARD.h} mil 双层板布局布线`,
   ]
   const warnings: string[] = []
 
