@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "workspaces": ["packages/*"],
+  "bin": { "wish-easyeda": "./bin/wish-easyeda.mjs" },
   "scripts": {
+    "start": "wish-easyeda",
     "test": "node --test \"packages/*/test/*.test.ts\""
   },
   "devDependencies": {
