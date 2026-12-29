@@ -29,6 +29,8 @@ npm start -- --no-open --port 3081
 npm test
 ```
 
+命令行端到端用例 1（需本机 `lceda-pro`）：`npm run build:case1 -- --out ./out-case1`，产出 `out-case1/report.json`、`artifacts/`（BOM 与截图）与 `project/` 工程目录。
+
 设计文档：`docs/superpowers/specs/2026-12-29-wish-easyeda-design.md`
 
 ## License
