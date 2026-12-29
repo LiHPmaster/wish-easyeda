@@ -29,9 +29,9 @@ npm start -- --no-open --port 3081
 npm test
 ```
 
-模型可在会话中调用 `wish_plan` / `wish_build` / `board_inspect` / `board_check` 完成用例 1 构建（当前仅内置用例 1 方案；产物默认在 `<cwd>/wish-out/<planId>`，可用 `WISH_OUT_ROOT` 覆盖）。
+模型可在会话中调用 `wish_plan` / `wish_build` / `board_inspect` / `board_check` / `board_export` 完成用例 1 构建（当前仅内置用例 1 方案；产物默认在 `<cwd>/wish-out/<planId>`，可用 `WISH_OUT_ROOT` 覆盖）。`board_export` 支持 `formats[]` 子集（gerber/bom/pnp/step/sch-pdf/sch-png/sch-svg/pcb-pdf/dxf），默认导出全部。
 
-命令行端到端用例 1（需本机 `lceda-pro`）：`npm run build:case1 -- --out ./out-case1`，产出 `out-case1/report.json`、`artifacts/`（BOM 与截图）与 `project/` 工程目录。
+命令行端到端用例 1（需本机 `lceda-pro`）：`npm run build:case1 -- --out ./out-case1 [--export]`，产出 `out-case1/report.json`、`artifacts/`（BOM 与截图）与 `project/` 工程目录；带 `--export` 额外导出 Gerber/BOM/PnP/STEP/原理图 PDF·PNG·SVG/PCB PDF/DXF 到 `<out>/exports` 并写 `manifest.json`。
 
 设计文档：`docs/superpowers/specs/2026-12-29-wish-easyeda-design.md`
 
