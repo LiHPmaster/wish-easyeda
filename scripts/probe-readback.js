@@ -1,0 +1,36 @@
+const out={};
+try{
+  await new Promise(r=>setTimeout(r,2500));
+  const pages=await eda.dmt_Schematic.getAllSchematicPagesInfo();
+  out.pages=pages.map(p=>({name:p.name,uuid:p.uuid,parent:p.parentSchematicUuid}));
+  const st=await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+  await eda.dmt_EditorControl.activateDocument(st);
+  await eda.dmt_EditorControl.waitForDocumentReady(st,15000);
+  await new Promise(r=>setTimeout(r,800));
+  out.consistent=await eda.sch_Document.waitForAllDocsConsistent(5000);
+  const nl=JSON.parse(await eda.sch_Netlist.getNetlist('JLCEDA'));
+  out.netlistComponents=Object.values(nl.components||{}).map(c=>({des:c.props&&c.props.Designator,val:c.props&&c.props.Value,nets:Object.values(c.pinInfoMap||{}).map(p=>p.net)}));
+  const protel=await eda.sch_Netlist.getNetlist('Protel2');
+  out.protelHead=protel.slice(0,120);
+  const sd=await eda.sch_Drc.check(true,false,true);
+  out.schDrc=Array.isArray(sd)?sd.map(x=>({type:x.type,rule:x.rule,n:(x.primitives||[]).length})):sd;
+  const sbom=await eda.sch_ManufactureData.getBomFile('bom','csv');
+  const sab=await sbom.arrayBuffer();const su8=new Uint8Array(sab);
+  out.schBom={ctor:sbom.constructor.name,size:sbom.size,bomHex:[su8[0],su8[1],su8[2],su8[3]],utf16Head:new TextDecoder('utf-16le').decode(su8).split('\n')[0]};
+  out.schImg=await eda.dmt_EditorControl.getCurrentRenderedAreaImage(st).then(b=>({ctor:b&&b.constructor.name,type:b&&b.type,size:b&&b.size})).catch(e=>String(e));
+  const pcbs=await eda.dmt_Pcb.getAllPcbsInfo();
+  const pt=await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+  await eda.dmt_EditorControl.activateDocument(pt);
+  await eda.dmt_EditorControl.waitForDocumentReady(pt,15000);
+  await new Promise(r=>setTimeout(r,1000));
+  const comps=await eda.pcb_PrimitiveComponent.getAll();
+  out.pcbComps=comps.map(c=>c.getState_Designator());
+  const pours=await eda.pcb_PrimitivePour.getAll();out.pours=pours.length;
+  const rebuilt=await eda.pcb_PrimitivePour.rebuildAllCopperRegions();out.rebuilt=rebuilt.length;
+  const poured=await eda.pcb_PrimitivePoured.getAll();out.poured=poured.length;
+  const pd=await eda.pcb_Drc.checkDetailed();out.pcbDrc={state:pd.state,total:pd.totalCount,violations:(pd.violations||[]).map(v=>v.errorType)};
+  const pbom=await eda.pcb_ManufactureData.getBomFile('bom','csv');
+  out.pcbBom={ctor:pbom.constructor.name,size:pbom.size};
+  out.pcbImg=await eda.dmt_EditorControl.getCurrentRenderedAreaImage(pt).then(b=>({ctor:b&&b.constructor.name,type:b&&b.type,size:b&&b.size})).catch(e=>String(e));
+}catch(e){out.fatal=String(e);}
+return out;
