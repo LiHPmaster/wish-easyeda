@@ -1,9 +1,9 @@
-# 许愿式硬件开发 Agent（wish-eda）设计
+# 许愿式硬件开发 Agent（wish-easyeda）设计
 
 - 日期：2026-12-29
 - 状态：待用户审阅
 - 赛事：嘉立创EDA「AI驱动硬件开发工具生态热身赛」— AI Agent 赛道
-- 交付位置：`E:\项目\基于DSH的easyeda-agent`（GitHub 新公开仓库，暂定名 `wish-eda`）
+- 交付位置：`E:\项目\基于DSH的easyeda-agent`（GitHub 新公开仓库，暂定名 `wish-easyeda`）
 
 ## 1. 背景与目标
 
@@ -44,9 +44,9 @@
 | 层 | 谁负责 | 我们提供什么 |
 |---|---|---|
 | 内核：会话、上下文压缩、流式、工具循环、多模型适配、权限、Web 服务、Web 客户端、热重载 | DSH 官方（不改、不 fork） | 声明 `engines.dsh` 版本范围，只用文档化扩展点 |
-| 产品层 | 我们 | DSH bundle 组合包 `wish-eda-bundle`（`dsh.bundle.patch` + `cordis.patch.yml`）+ 薄启动器 `wish-eda` |
+| 产品层 | 我们 | DSH bundle 组合包 `wish-easyeda-bundle`（`dsh.bundle.patch` + `cordis.patch.yml`）+ 薄启动器 `wish-easyeda` |
 
-- 启动方式：`wish-eda` 安装/复用专用 profile `wish-eda`（`dsh plugin --profile wish-eda add <tarball>`），用自有命令行启动 Web；表层组合包通过 DSH 的"组合包持有自己的命令行"机制（`cmdlineArgs` 启动提供方）声明自己的 flag（如 `--port`、`--open`、`--project-dir`）。
+- 启动方式：`wish-easyeda` 安装/复用专用 profile `wish-easyeda`（`dsh plugin --profile wish-easyeda add <tarball>`），用自有命令行启动 Web；表层组合包通过 DSH 的"组合包持有自己的命令行"机制（`cmdlineArgs` 启动提供方）声明自己的 flag（如 `--port`、`--open`、`--project-dir`）。
 - 扩展点清单（已核对官方文档）：`ctx.tools.register`、`ctx.tools.restrict`、`ctx.tools.guard`、`tools/pre-execute`、`ctx.systemPrompt.section`、`ctx.permissionPresets`（presets + defaultPreset）、Web Client 的 client modules / `ctx.slots`、`registerAdapter`、`ctx.approval`。
 
 ### 2.3 域锁定（只做立创 EDA 的事，三层，默认开启）
@@ -69,7 +69,7 @@
 │  DSH 宿主（官方内核，未改）                                          │
 │  Agent loop · Sessions · Compaction · Token meter · LLM adapters    │
 │  Approval · Permission presets · Web server · Client modules/slots  │
-│  ┌──────────────────── wish-eda-bundle（我们的组合包）────────────┐ │
+│  ┌──────────────────── wish-easyeda-bundle（我们的组合包）────────────┐ │
 │  │ domain-lock    人设 section + 工具白名单 guard + 域拒答 + 权限预设│ │
 │  │ eda-tools      模型可见的 6 个粗粒度工具（见 §4）                │ │
 │  │ eda-bridge     服务：封装 lceda-pro CLI（会话/超时/重试/导出/回读）│ │
@@ -234,7 +234,7 @@ v1 块库**只从 3 个用例反推**，不做大而全。
   5. **制品区**：Gerber / BOM / PickAndPlace / STEP / 原理图 PDF·PNG 下载；
   6. **改版视图**：变更单、diff 高亮（增/删/改）。
 - 状态模型在 host 插件（`board-view` host 侧），通过 DSH Gateway（remote/event）推给 client slot；client 只负责渲染与订阅。
-- 失败降级：编辑器不可用时看板显示诊断信息与 `wish-eda doctor` 指引。
+- 失败降级：编辑器不可用时看板显示诊断信息与 `wish-easyeda doctor` 指引。
 
 ## 7. 模型接入与多模型兼容
 
@@ -285,7 +285,7 @@ v1 块库**只从 3 个用例反推**，不做大而全。
 ### 9.3 演示视频脚本（约 3~5 分钟）
 
 1. **场景**：一句话许愿（用例 2 或 3）+ 问题背景（上次 AI 自由画图的乱象）；
-2. **操作**：启动 `wish-eda` → 输入许愿 → 看板实时展示原理图/PCB 生成过程 → 展示校验报告 → 导出 Gerber 在嘉立创下单预览（或展示导出物）；
+2. **操作**：启动 `wish-easyeda` → 输入许愿 → 看板实时展示原理图/PCB 生成过程 → 展示校验报告 → 导出 Gerber 在嘉立创下单预览（或展示导出物）；
 3. **真实可验证结果**：打开工程逐项核对（DRC 0、网表、BOM 基础库、热过孔、旋转）；回放改版请求并展示 diff 与约束保持；
 4. **边界**：诚实说明块库范围、2 层、网表兜底降级的质量差异、多模型兼容结果表。
 
@@ -293,7 +293,7 @@ v1 块库**只从 3 个用例反推**，不做大而全。
 
 - 本地已有 git 2.52 与全局 `user.name=LiHP`、`user.email=1415362335@qq.com`；无 `gh` CLI；Git for Windows 自带 Git Credential Manager（浏览器登录，不用记 token）。
 - 推荐路径：**GitHub Desktop**（安装 → 登录 → Add Local Repository 选择本目录 → Publish repository，取消勾选 "Keep this code private" 即公开）；日常由助手在本地 commit，用户在 Desktop 点 `Push origin`。备选：git CLI + 浏览器登录（或 Personal Access Token 作密码）。
-- 仓库名建议 `wish-eda`，描述与话题按 README 要求。
+- 仓库名建议 `wish-easyeda`，描述与话题按 README 要求。
 
 ## 10. 范围边界（v1 明确不做）
 
@@ -315,10 +315,10 @@ v1 块库**只从 3 个用例反推**，不做大而全。
 
 | 周 | 日期 | 交付 |
 |---|---|---|
-| W1 | 12-29 ~ 01-04 | 仓库与许可骨架；`wish-eda-bundle` 最小可启动（profile + 启动器 + 域锁定骨架）；eda-bridge（探测/会话/invoke/回读/导出）；引擎 IR + 用例 1 块 + DOCHEAD 写出；命令行端到端用例 1：原理图 + PCB + DRC 0 |
+| W1 | 12-29 ~ 01-04 | 仓库与许可骨架；`wish-easyeda-bundle` 最小可启动（profile + 启动器 + 域锁定骨架）；eda-bridge（探测/会话/invoke/回读/导出）；引擎 IR + 用例 1 块 + DOCHEAD 写出；命令行端到端用例 1：原理图 + PCB + DRC 0 |
 | W2 | 01-05 ~ 01-11 | 看板 client slot（视口流、时间线、高亮、校验报告、制品）；校验器全套 + 修复循环；用例 1 完整导出 + 中文 README v0.1 + 首次录屏；tag m1/m2 |
 | W3 | 01-12 ~ 01-18 | 增量改版（变更解析、影响分析、最小改动、diff、约束锁定）；用例 2 块 + 用例 2 端到端（含 2 轮改版） |
-| W4 | 01-19 ~ 01-25 | 用例 3 冲刺；bench runner + 多模型接入（DeepSeek + 4 家模板与试跑）；`wish-eda doctor` 与安装说明 |
+| W4 | 01-19 ~ 01-25 | 用例 3 冲刺；bench runner + 多模型接入（DeepSeek + 4 家模板与试跑）；`wish-easyeda doctor` 与安装说明 |
 | W5 | 01-26 ~ 02-01 | 体验打磨（错误提示、看板细节）；演示视频；验收表；README 完整；里程碑 tag |
 | W6 | 02-02 ~ 02-08 | 缓冲修 bug、冻版 `v1.0.0`、多模型最终跑分、视频重录 |
 | 缓冲 | 02-09 ~ 02-12 | 提交截止 02-12（报名提交）；提交前检查仓库公开、话题标签、README 命令可复现 |
