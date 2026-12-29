@@ -2,7 +2,7 @@ import { createIdGen } from '../ids.ts'
 import { docHead, type DocRecord } from '../records.ts'
 import type { Design } from '../types.ts'
 import { footprintPads, getLibDevice, patchLibCanvas } from './lib.ts'
-import { CASE1_BOARD, defaultPlacement, type Placement } from './layout.ts'
+import { CASE1_BOARD, PCB_ATTR_FONT_SIZE, defaultPlacement, silkTextPlacement, type Placement } from './layout.ts'
 import { routeNets } from './router.ts'
 
 export interface EmitPcbOptions {
@@ -107,7 +107,7 @@ export function emitPcb(design: Design, opts: EmitPcbOptions = {}): DocRecord[] 
       keyVisible: false,
       valueVisible: false,
       fontFamily: 'default',
-      fontSize: 45,
+      fontSize: PCB_ATTR_FONT_SIZE,
       strokeWidth: 6,
       bold: 0,
       italic: 0,
@@ -129,15 +129,16 @@ export function emitPcb(design: Design, opts: EmitPcbOptions = {}): DocRecord[] 
       id: idGen(),
       payload: { ...attrBase, key: 'Device', value: dev.deviceUuid, zIndex: nextZ++, x: null, y: null },
     })
+    const silk = silkTextPlacement(part.device, part.ref, part.value, pos)
     records.push({
       type: 'ATTR',
       id: idGen(),
-      payload: { ...attrBase, key: 'Designator', value: part.ref, valueVisible: true, zIndex: nextZ++, x: x - 60, y: y + 40 },
+      payload: { ...attrBase, key: 'Designator', value: part.ref, valueVisible: true, zIndex: nextZ++, x: silk.designator.x, y: silk.designator.y },
     })
     records.push({
       type: 'ATTR',
       id: idGen(),
-      payload: { ...attrBase, key: 'Value', value: part.value, valueVisible: true, zIndex: nextZ++, x: x + 60, y: y + 40 },
+      payload: { ...attrBase, key: 'Value', value: part.value, valueVisible: true, zIndex: nextZ++, x: silk.value.x, y: silk.value.y },
     })
     for (const pad of pads) {
       const net = part.pins[pad.padNumber] ?? ''

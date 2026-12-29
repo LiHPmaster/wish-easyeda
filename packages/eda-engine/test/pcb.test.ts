@@ -76,7 +76,7 @@ test('emitPcb：记录完整、PAD_NET 与 Design 一致、确定性', () => {
   assert.equal(meta.board, 'b928e3404d112d89')
   assert.equal(meta.title, 'PCB1')
   const board = own.find(r => r.type === 'BOARD')!.payload as any
-  assert.deepEqual(board.path, [['R', 0, 0, 6000, 4000, 0, 0]])
+  assert.deepEqual(board.path, [['R', 0, 0, 3300, 2200, 0, 0]])
 
   const comps = own.filter(r => r.type === 'COMPONENT')
   assert.equal(comps.length, 16)
