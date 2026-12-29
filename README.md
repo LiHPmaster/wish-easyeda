@@ -12,10 +12,20 @@
 - Node.js 24（原生运行 TypeScript）
 - 嘉立创EDA专业版桌面客户端 4.1.70+（`lceda-pro` 在 PATH 中）
 
-## 开发
+## 安装与启动
 
 ```sh
 npm install
+npx dsh --profile wish-easyeda --from-default-profile web --help
+npx dsh plugin --profile wish-easyeda add ./packages/wish-easyeda-bundle
+npm start -- --no-open --port 3081
+```
+
+浏览器打开 http://127.0.0.1:3081 。首次使用需在 DSH 设置页填 DeepSeek API Key。
+
+## 开发
+
+```sh
 npm test
 ```
 

@@ -1,3 +1,7 @@
 .qoder-credits/
 node_modules/
 *.tgz
+
+# sdd scratch
+.superpowers/
+.worktrees/
