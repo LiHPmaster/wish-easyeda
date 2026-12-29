@@ -7,5 +7,7 @@ export { generateEcfg, generateEprj3, generateEvar, writeProject } from './proje
 export { emitSchematic, type EmitSchematicOptions } from './schematic/emit.ts'
 export { emitPcb, type EmitPcbOptions } from './pcb/emit.ts'
 export { CASE1_BOARD, CASE1_PLACEMENT, type Placement } from './pcb/layout.ts'
+export { verifyAll, verifyBom, verifyConnectivity, verifyNetlistEquivalent, verifyPcbDrc, verifySchDrc } from './verify.ts'
 export type { ProjectIndex, ProjectInput, RecordsInput, WrittenProject } from './project.ts'
 export type { BlockInstance, BlockTemplate, Design, DesignPart, PinRef, TemplatePart } from './types.ts'
+export type { CheckResult, VerifyReport, VerifyViolation } from './verify.ts'
