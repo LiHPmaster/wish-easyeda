@@ -42,15 +42,64 @@ export interface EmitSchematicOptions {
   title?: string
 }
 
-const GRID = 10
-const CELL_W = 220
-const CELL_H = 220
-const PAD = 40
-const TITLE_H = 40
-const STUB = 20
+const TITLE_FONT = 32
+const LABEL_FONT = 24
+const NET_FONT = 24
+const BLOCK_GAP = 180
+const BLOCK_PAD = 40
+const TITLE_TOP_PAD = 20
+const TITLE_BAND_PAD = 30
+const PART_V_GAP = 120
+const STUB = 40
+const COL_STEP = 10
+const LANE_GAP = 8
+const PWR_STEM = 12
+const PWR_BAR = 9
+const GND_STEM = 10
+const GND_BARS: Array<[number, number]> = [[10, 8], [15, 5], [20, 2]]
+const GND_DEPTH = 20
+const GLYPH_GAP = 4
+const LABEL_GAP = 4
+const ATTR_GAP = 16
 
-function snap(v: number): number {
-  return Math.round(v / GRID) * GRID
+interface Box {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+interface Segment {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+type NetClass = 'signal' | 'power' | 'gnd'
+
+function textWidth(s: string, fontSize: number): number {
+  let w = 0
+  for (const ch of s) w += ch.codePointAt(0)! > 0x2e80 ? fontSize : fontSize * 0.65
+  return w
+}
+
+function textBox(x: number, y: number, align: string, value: string, fontSize: number): Box {
+  const w = textWidth(value, fontSize)
+  const h = fontSize * 1.2
+  const [hAlign, vAlign] = align.split('_')
+  let x1 = x
+  if (hAlign === 'CENTER') x1 = x - w / 2
+  else if (hAlign === 'RIGHT') x1 = x - w
+  let y1 = y
+  if (vAlign === 'MIDDLE') y1 = y - h / 2
+  else if (vAlign === 'TOP') y1 = y - h
+  return { x1, y1, x2: x1 + w, y2: y1 + h }
+}
+
+function union(a: Box | null, b: Box): Box {
+  if (!a) return { ...b }
+  return { x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1), x2: Math.max(a.x2, b.x2), y2: Math.max(a.y2, b.y2) }
 }
 
 function metaTitle(records: DocRecord[]): string {
@@ -83,6 +132,23 @@ function symbolPins(records: DocRecord[]): Record<string, LibPin> {
   return out
 }
 
+function symbolBBox(records: DocRecord[]): Box {
+  let box: Box | null = null
+  const add = (x: number, y: number) => {
+    box = union(box, { x1: x, y1: y, x2: x, y2: y })
+  }
+  for (const r of records) {
+    const p = r.payload as Record<string, any>
+    if (!p || typeof p !== 'object') continue
+    if (r.type === 'RECT') { add(p.dotX1, p.dotY1); add(p.dotX2, p.dotY2) }
+    else if (r.type === 'CIRCLE') { add(p.centerX - p.radius, p.centerY - p.radius); add(p.centerX + p.radius, p.centerY + p.radius) }
+    else if (r.type === 'POLY') for (const pt of p.points ?? []) add(pt.x, pt.y)
+    else if (r.type === 'PIN') add(p.x, p.y)
+  }
+  if (!box) throw new Error('SYMBOL 文档没有几何记录')
+  return box
+}
+
 function outward(dir: number): [number, number] {
   const n = ((dir % 360) + 360) % 360
   if (n === 0) return [-1, 0]
@@ -92,26 +158,218 @@ function outward(dir: number): [number, number] {
   throw new Error(`unsupported pin rotation: ${dir}`)
 }
 
-interface Segment {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
+function netClassOf(net: string): NetClass {
+  if (net === 'GND' || net.includes('GND')) return 'gnd'
+  if (/^(V(BUS|BAT|CC|DD|SS)|\+?\d+V\d*|3V3|5V)$/i.test(net)) return 'power'
+  return 'signal'
 }
 
-function addSegment(list: Segment[], x1: number, y1: number, x2: number, y2: number): void {
-  if (x1 === x2 && y1 === y2) return
-  if (x1 !== x2 && y1 !== y2) throw new Error(`non-orthogonal segment (${x1},${y1})-(${x2},${y2})`)
-  list.push({ x1, y1, x2, y2 })
+function extentsFor(cls: NetClass): { above: number; below: number } {
+  const h = NET_FONT * 1.2
+  if (cls === 'power') return { above: PWR_STEM + GLYPH_GAP + h + 2, below: 0 }
+  if (cls === 'gnd') return { above: 0, below: GND_DEPTH + GLYPH_GAP + h + 2 }
+  return { above: h / 2 + 2, below: h / 2 + 2 }
 }
 
-function connectOrthogonal(list: Segment[], ax: number, ay: number, bx: number, by: number): void {
-  if (ax === bx || ay === by) {
-    addSegment(list, ax, ay, bx, by)
-    return
+function segCross(a: Segment, b: Segment): boolean {
+  const ah = a.y1 === a.y2
+  const bh = b.y1 === b.y2
+  const ax1 = Math.min(a.x1, a.x2), ax2 = Math.max(a.x1, a.x2), ay1 = Math.min(a.y1, a.y2), ay2 = Math.max(a.y1, a.y2)
+  const bx1 = Math.min(b.x1, b.x2), bx2 = Math.max(b.x1, b.x2), by1 = Math.min(b.y1, b.y2), by2 = Math.max(b.y1, b.y2)
+  if (ah && bh) return ay1 === by1 && ax1 <= bx2 && bx1 <= ax2
+  if (!ah && !bh) return ax1 === bx1 && ay1 <= by2 && by1 <= ay2
+  if (ah) return bx1 === bx2 && ax1 <= bx1 && bx1 <= ax2 && by1 <= ay1 && ay1 <= by2
+  return ax1 === ax2 && bx1 <= ax1 && ax1 <= bx2 && ay1 <= by1 && by1 <= ay2
+}
+
+function permutations(n: number): number[][] {
+  if (n > 6) return [Array.from({ length: n }, (_, i) => i)]
+  const out: number[][] = []
+  const cur: number[] = []
+  const used = new Array(n).fill(false)
+  const rec = () => {
+    if (cur.length === n) { out.push([...cur]); return }
+    for (let i = 0; i < n; i++) {
+      if (used[i]) continue
+      used[i] = true; cur.push(i); rec(); cur.pop(); used[i] = false
+    }
   }
-  addSegment(list, ax, ay, bx, ay)
-  addSegment(list, bx, ay, bx, by)
+  rec()
+  return out
+}
+
+interface Route {
+  net: string
+  cls: NetClass
+  segments: Segment[]
+  anchor: { x: number; y: number }
+  glyphs: Array<Array<{ x: number; y: number }>>
+  label: { x: number; y: number; align: string; text: string; fontSize: number }
+}
+
+interface AttrPos {
+  x: number
+  y: number
+  align: string
+  fontSize: number
+}
+
+interface PartGeom {
+  part: DesignPart
+  bbox: Box
+  des: AttrPos
+  val: AttrPos
+  routes: Route[]
+}
+
+function makeRoute(net: string, cls: NetClass, segments: Segment[], anchor: { x: number; y: number }, dx: number, dy: number): Route {
+  const glyphs: Array<Array<{ x: number; y: number }>> = []
+  let label: Route['label']
+  const ax = anchor.x, ay = anchor.y
+  if (cls === 'power') {
+    glyphs.push([{ x: ax, y: ay }, { x: ax, y: ay + PWR_STEM }])
+    glyphs.push([{ x: ax - PWR_BAR, y: ay + PWR_STEM }, { x: ax + PWR_BAR, y: ay + PWR_STEM }])
+    label = { x: ax, y: ay + PWR_STEM + GLYPH_GAP, align: 'CENTER_BOTTOM', text: net, fontSize: NET_FONT }
+  } else if (cls === 'gnd') {
+    glyphs.push([{ x: ax, y: ay }, { x: ax, y: ay - GND_STEM }])
+    for (const [depth, half] of GND_BARS) {
+      glyphs.push([{ x: ax - half, y: ay - depth }, { x: ax + half, y: ay - depth }])
+    }
+    label = { x: ax, y: ay - GND_DEPTH - GLYPH_GAP, align: 'CENTER_TOP', text: net, fontSize: NET_FONT }
+  } else if (dx > 0) {
+    label = { x: ax + LABEL_GAP, y: ay, align: 'LEFT_MIDDLE', text: net, fontSize: NET_FONT }
+  } else if (dx < 0) {
+    label = { x: ax - LABEL_GAP, y: ay, align: 'RIGHT_MIDDLE', text: net, fontSize: NET_FONT }
+  } else if (dy < 0) {
+    label = { x: ax, y: ay - LABEL_GAP, align: 'CENTER_TOP', text: net, fontSize: NET_FONT }
+  } else {
+    label = { x: ax, y: ay + LABEL_GAP, align: 'CENTER_BOTTOM', text: net, fontSize: NET_FONT }
+  }
+  return { net, cls, segments, anchor, glyphs, label }
+}
+
+function buildPartGeom(part: DesignPart, dev: LibDevice, pinNet: Map<string, string>): PartGeom {
+  const pins = symbolPins(dev.docs.symbol.records)
+  const sb = symbolBBox(dev.docs.symbol.records)
+  const routes: Route[] = []
+  const sides: Record<string, Array<{ pin: string; info: LibPin; net: string; dx: number; dy: number }>> = {
+    left: [], right: [], down: [], up: [],
+  }
+  for (const pin of Object.keys(part.pins)) {
+    const info = pins[pin]
+    if (!info) throw new Error(`part ${part.ref} (${part.device}) has no pin ${pin}`)
+    const net = pinNet.get(`${part.ref}.${pin}`)
+    if (!net) throw new Error(`part ${part.ref} pin ${pin} has no net`)
+    const [dx, dy] = outward(info.rotation)
+    const side = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'down' : 'up'
+    sides[side].push({ pin, info, net, dx, dy })
+  }
+
+  for (const side of ['down', 'up'] as const) {
+    for (const p of sides[side]) {
+      const anchor = { x: p.info.x + p.dx * STUB, y: p.info.y + p.dy * STUB }
+      const seg: Segment = { x1: p.info.x, y1: p.info.y, x2: anchor.x, y2: anchor.y }
+      routes.push(makeRoute(p.net, netClassOf(p.net), [seg], anchor, p.dx, p.dy))
+    }
+  }
+
+  for (const side of ['left', 'right'] as const) {
+    const list = sides[side].slice().sort((a, b) => b.info.y - a.info.y || a.pin.localeCompare(b.pin))
+    if (list.length === 0) continue
+    const dx = list[0].dx
+    if (list.length === 1) {
+      const p = list[0]
+      const anchor = { x: p.info.x + dx * STUB, y: p.info.y }
+      const seg: Segment = { x1: p.info.x, y1: p.info.y, x2: anchor.x, y2: p.info.y }
+      routes.push(makeRoute(p.net, netClassOf(p.net), [seg], anchor, dx, 0))
+      continue
+    }
+
+    const classes = list.map(p => netClassOf(p.net))
+    const lanes: number[] = [0]
+    for (let i = 1; i < list.length; i++) {
+      const gap = extentsFor(classes[i - 1]).below + extentsFor(classes[i]).above + LANE_GAP
+      lanes.push(lanes[i - 1] - gap)
+    }
+    const meanPin = list.reduce((s, p) => s + p.info.y, 0) / list.length
+    const meanLane = lanes.reduce((s, y) => s + y, 0) / lanes.length
+    const laneY = lanes.map(y => y + meanPin - meanLane)
+
+    const baseX = list[0].info.x
+    const anchorX = baseX + dx * (STUB + (list.length - 1) * COL_STEP)
+    const colSegs = (perm: number[]) => list.map((p, i) => {
+      const colX = baseX + dx * (STUB + perm[i] * COL_STEP)
+      const py = p.info.y
+      const ly = laneY[i]
+      const segs: Segment[] = []
+      if (p.info.x !== colX) segs.push({ x1: p.info.x, y1: py, x2: colX, y2: py })
+      if (py !== ly) segs.push({ x1: colX, y1: py, x2: colX, y2: ly })
+      if (colX !== anchorX) segs.push({ x1: colX, y1: ly, x2: anchorX, y2: ly })
+      return segs
+    })
+    let bestPerm = list.map((_, i) => i)
+    let bestCost = Infinity
+    for (const perm of permutations(list.length)) {
+      const all = colSegs(perm)
+      let cost = 0
+      for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+          for (const a of all[i]) for (const b of all[j]) if (segCross(a, b)) cost++
+        }
+      }
+      if (cost < bestCost) { bestCost = cost; bestPerm = perm }
+      if (bestCost === 0) break
+    }
+    const segsByPin = colSegs(bestPerm)
+    list.forEach((p, i) => {
+      const anchor = { x: anchorX, y: laneY[i] }
+      routes.push(makeRoute(p.net, classes[i], segsByPin[i], anchor, dx, 0))
+    })
+  }
+
+  const cx = (sb.x1 + sb.x2) / 2
+  const obstacles: Box[] = []
+  const strokes: Segment[] = []
+  for (const r of routes) {
+    for (const sg of r.segments) strokes.push(sg)
+    for (const g of r.glyphs) {
+      for (let i = 1; i < g.length; i++) strokes.push({ x1: g[i - 1].x, y1: g[i - 1].y, x2: g[i].x, y2: g[i].y })
+    }
+    obstacles.push(textBox(r.label.x, r.label.y, r.label.align, r.label.text, r.label.fontSize))
+  }
+  const boxOverlap = (a: Box, b: Box) => a.x1 < b.x2 + 2 && b.x1 < a.x2 + 2 && a.y1 < b.y2 + 2 && b.y1 < a.y2 + 2
+  const boxHitsStroke = (box: Box, sg: Segment) => {
+    const sx1 = Math.min(sg.x1, sg.x2), sx2 = Math.max(sg.x1, sg.x2)
+    const sy1 = Math.min(sg.y1, sg.y2), sy2 = Math.max(sg.y1, sg.y2)
+    return box.x1 - 2 <= sx2 && sx1 <= box.x2 + 2 && box.y1 - 2 <= sy2 && sy1 <= box.y2 + 2
+  }
+  const free = (box: Box) => !obstacles.some(b => boxOverlap(box, b)) && !strokes.some(sg => boxHitsStroke(box, sg))
+  let desGap = ATTR_GAP
+  let desBox = textBox(cx, sb.y2 + desGap, 'CENTER_BOTTOM', part.ref, LABEL_FONT)
+  while ((desBox.y1 < sb.y2 || !free(desBox)) && desGap < 600) {
+    desGap += 4
+    desBox = textBox(cx, sb.y2 + desGap, 'CENTER_BOTTOM', part.ref, LABEL_FONT)
+  }
+  let valGap = ATTR_GAP
+  let valBox = textBox(cx, sb.y1 - valGap, 'CENTER_TOP', part.value, LABEL_FONT)
+  while ((valBox.y2 > sb.y1 || !free(valBox)) && valGap < 600) {
+    valGap += 4
+    valBox = textBox(cx, sb.y1 - valGap, 'CENTER_TOP', part.value, LABEL_FONT)
+  }
+  const des: AttrPos = { x: cx, y: sb.y2 + desGap, align: 'CENTER_BOTTOM', fontSize: LABEL_FONT }
+  const val: AttrPos = { x: cx, y: sb.y1 - valGap, align: 'CENTER_TOP', fontSize: LABEL_FONT }
+
+  let bbox: Box | null = { ...sb }
+  bbox = union(bbox, desBox)
+  bbox = union(bbox, valBox)
+  for (const r of routes) {
+    for (const s of r.segments) {
+      bbox = union(bbox, { x1: Math.min(s.x1, s.x2), y1: Math.min(s.y1, s.y2), x2: Math.max(s.x1, s.x2), y2: Math.max(s.y1, s.y2) })
+    }
+    for (const g of r.glyphs) for (const pt of g) bbox = union(bbox, { x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y })
+    bbox = union(bbox, textBox(r.label.x, r.label.y, r.label.align, r.label.text, r.label.fontSize))
+  }
+  return { part, bbox, des, val, routes }
 }
 
 export function emitSchematic(design: Design, opts: EmitSchematicOptions = {}): DocRecord[] {
@@ -132,8 +390,11 @@ export function emitSchematic(design: Design, opts: EmitSchematicOptions = {}): 
     }
   }
 
-  // 布局：按块自左向右，块内器件按网格排布
-  const blocksById = new Map(design.blocks.map((b, i) => [b.id, { ...b, index: i }]))
+  const pinNet = new Map<string, string>()
+  for (const [net, refs] of Object.entries(design.nets)) {
+    for (const r of refs) pinNet.set(`${r.ref}.${r.pin}`, net)
+  }
+
   const partsByBlock = new Map<string, DesignPart[]>()
   for (const b of design.blocks) partsByBlock.set(b.id, [])
   for (const part of design.parts) {
@@ -142,39 +403,52 @@ export function emitSchematic(design: Design, opts: EmitSchematicOptions = {}): 
     list.push(part)
   }
 
-  interface Placed {
-    part: DesignPart
-    blockId: string
-    x: number
-    y: number
+  const geomByRef = new Map<string, PartGeom>()
+  for (const part of design.parts) {
+    geomByRef.set(part.ref, buildPartGeom(part, libByDevice.get(part.device)!, pinNet))
   }
-  const placed: Placed[] = []
-  const regions: Array<{ id: string; title: string; x1: number; y1: number; x2: number; y2: number }> = []
 
+  interface BlockLayout {
+    region: { x1: number; y1: number; x2: number; y2: number; title: string }
+    placed: Array<{ geom: PartGeom; x: number; y: number }>
+  }
+  const layouts: BlockLayout[] = []
   let cursorX = 0
   for (const block of design.blocks) {
     const parts = partsByBlock.get(block.id) ?? []
-    const cols = parts.length <= 3 ? 1 : 2
-    const rows = Math.max(1, Math.ceil(parts.length / cols))
-    const width = cols * CELL_W + 2 * PAD
-    const height = rows * CELL_H + 2 * PAD + TITLE_H
-    const x1 = snap(cursorX)
-    const y1 = 0
-    const x2 = snap(cursorX + width)
-    const y2 = snap(height)
-    const tpl = CASE1_TEMPLATES[block.type]
-    regions.push({ id: block.id, title: tpl?.title ?? block.type, x1, y1, x2, y2 })
-    parts.forEach((part, i) => {
-      const col = i % cols
-      const row = Math.floor(i / cols)
-      placed.push({
-        part,
-        blockId: block.id,
-        x: snap(x1 + PAD + col * CELL_W + CELL_W / 2),
-        y: snap(y2 - TITLE_H - PAD - row * CELL_H - CELL_H / 2),
-      })
-    })
-    cursorX = x2 + 60
+    const rank = (p: DesignPart): number => {
+      if (p.kind === 'J') return 0
+      if (p.kind === 'U' || Object.keys(p.pins).length > 4) return 1
+      return 2
+    }
+    const geoms = parts
+      .map((p, i) => ({ p, i }))
+      .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i)
+      .map(e => geomByRef.get(e.p.ref)!)
+
+    const contentW = geoms.reduce((m, g) => Math.max(m, g.bbox.x2 - g.bbox.x1), 0)
+    const contentH = geoms.reduce((s, g) => s + (g.bbox.y2 - g.bbox.y1), 0) + PART_V_GAP * Math.max(0, geoms.length - 1)
+    const blockTitle = CASE1_TEMPLATES[block.type]?.title ?? block.type
+    const tw = textWidth(blockTitle, TITLE_FONT)
+    const th = TITLE_FONT * 1.2
+    const blockW = Math.max(contentW, tw + 20) + 2 * BLOCK_PAD
+    const titleBand = th + TITLE_BAND_PAD
+    const blockH = titleBand + BLOCK_PAD + contentH + BLOCK_PAD
+
+    const x1 = cursorX
+    const x2 = cursorX + blockW
+    const y2 = blockH
+    const centerX = (x1 + x2) / 2
+    const placed: BlockLayout['placed'] = []
+    let top = y2 - titleBand - BLOCK_PAD
+    for (const geom of geoms) {
+      const px = centerX - (geom.bbox.x1 + geom.bbox.x2) / 2
+      const py = top - geom.bbox.y2
+      placed.push({ geom, x: px, y: py })
+      top = py + geom.bbox.y1 - PART_V_GAP
+    }
+    layouts.push({ region: { x1, y1: 0, x2, y2, title: blockTitle }, placed })
+    cursorX = x2 + BLOCK_GAP
   }
 
   const records: DocRecord[] = []
@@ -210,7 +484,9 @@ export function emitSchematic(design: Design, opts: EmitSchematicOptions = {}): 
   records.push({ type: 'CANVAS', id: 'CANVAS', payload: { originX: 0, originY: 0, yAxisDirection: 'up' } })
 
   let nextZ = 1
-  for (const region of regions) {
+  const titleTh = TITLE_FONT * 1.2
+  for (const layout of layouts) {
+    const { region } = layout
     records.push({
       type: 'RECT',
       id: idGen(),
@@ -232,19 +508,21 @@ export function emitSchematic(design: Design, opts: EmitSchematicOptions = {}): 
         fillStyle: null,
       },
     })
+    // 实测 lceda-pro 渲染 TEXT 的 y 轴与 RECT/LINE/COMPONENT/ATTR 相反，写入值取世界坐标的负值
+    const titleBottomWorld = region.y2 - TITLE_TOP_PAD - titleTh
     records.push({
       type: 'TEXT',
       id: idGen(),
       payload: {
         zIndex: nextZ++,
-        x: region.x1 + 10,
-        y: region.y2 - 25,
+        x: region.x1 + TITLE_TOP_PAD,
+        y: -titleBottomWorld,
         rotation: 0,
         value: region.title,
         color: null,
         fillColor: null,
         fontFamily: null,
-        fontSize: 12,
+        fontSize: TITLE_FONT,
         strikeout: null,
         underline: null,
         italic: null,
@@ -254,187 +532,169 @@ export function emitSchematic(design: Design, opts: EmitSchematicOptions = {}): 
     })
   }
 
-  const placedByRef = new Map<string, Placed>()
-  for (const p of placed) placedByRef.set(p.part.ref, p)
-
-  for (const p of placed) {
-    const dev = libByDevice.get(p.part.device)!
-    const partId = symbolPartId(dev.docs.symbol.records)
-    const compId = idGen()
-    const deviceName = metaTitle(dev.docs.device.records) || dev.deviceName
-    const symbolName = metaTitle(dev.docs.symbol.records)
-    const footprintName = metaTitle(dev.docs.footprint.records) || dev.package
-    const attrs = {
-      DeviceName: JSON.stringify({ uuid: dev.deviceUuid, name: deviceName, source: '' }),
-      Devices: '[]',
-      SymbolName: JSON.stringify({ uuid: dev.symbolUuid, name: symbolName, source: '' }),
-      Symbols: '[]',
-      FootprintName: JSON.stringify({ uuid: dev.footprintUuid, name: footprintName, source: '' }),
-      Footprints: '[]',
-    }
-    records.push({
-      type: 'COMPONENT',
-      id: compId,
-      payload: {
-        partId,
-        x: p.x,
-        y: p.y,
-        rotation: 0,
-        isMirror: false,
-        attrs,
-        locked: false,
-        zIndex: nextZ++,
-        yAxisDirection: 'up',
-      },
-    })
-    records.push({
-      type: 'ATTR',
-      id: idGen(),
-      payload: {
-        x: p.x,
-        y: p.y + 15,
-        rotation: 0,
-        color: null,
-        fontFamily: null,
-        fontSize: 7,
-        fontWeight: null,
-        italic: null,
-        underline: null,
-        strikeout: null,
-        align: 'CENTER_MIDDLE',
-        value: p.part.ref,
-        keyVisible: false,
-        valueVisible: true,
-        key: 'Designator',
-        fillColor: null,
-        parentId: compId,
-        zIndex: nextZ++,
-        locked: false,
-        yAxisDirection: 'up',
-      },
-    })
-    records.push({
-      type: 'ATTR',
-      id: idGen(),
-      payload: {
-        x: p.x,
-        y: p.y - 15,
-        rotation: 0,
-        color: null,
-        fontFamily: null,
-        fontSize: 7,
-        fontWeight: null,
-        italic: null,
-        underline: null,
-        strikeout: null,
-        align: 'CENTER_MIDDLE',
-        value: p.part.value,
-        keyVisible: false,
-        valueVisible: true,
-        key: 'Value',
-        fillColor: null,
-        parentId: compId,
-        zIndex: nextZ++,
-        locked: false,
-        yAxisDirection: 'up',
-      },
-    })
-  }
-
-  interface PinPoint {
-    x: number
-    y: number
-    dx: number
-    dy: number
-  }
-  const pinPoint = (ref: string, pin: string): PinPoint => {
-    const p = placedByRef.get(ref)
-    if (!p) throw new Error(`unknown part ref: ${ref}`)
-    const dev = libByDevice.get(p.part.device)!
-    const info = symbolPins(dev.docs.symbol.records)[pin]
-    if (!info) throw new Error(`part ${ref} (${p.part.device}) has no pin ${pin}`)
-    const [dx, dy] = outward(info.rotation)
-    return { x: p.x + info.x, y: p.y + info.y, dx, dy }
-  }
-
-  const emitWire = (net: string, segments: Segment[], labelX: number, labelY: number) => {
-    const wireId = idGen()
-    records.push({
-      type: 'WIRE',
-      id: wireId,
-      payload: { zIndex: nextZ++, yAxisDirection: 'up', locked: false },
-    })
-    for (const s of segments) {
+  for (const layout of layouts) {
+    for (const { geom, x, y } of layout.placed) {
+      const { part } = geom
+      const dev = libByDevice.get(part.device)!
+      const partId = symbolPartId(dev.docs.symbol.records)
+      const compId = idGen()
+      const deviceName = metaTitle(dev.docs.device.records) || dev.deviceName
+      const symbolName = metaTitle(dev.docs.symbol.records)
+      const footprintName = metaTitle(dev.docs.footprint.records) || dev.package
+      const attrs = {
+        DeviceName: JSON.stringify({ uuid: dev.deviceUuid, name: deviceName, source: '' }),
+        Devices: '[]',
+        SymbolName: JSON.stringify({ uuid: dev.symbolUuid, name: symbolName, source: '' }),
+        Symbols: '[]',
+        FootprintName: JSON.stringify({ uuid: dev.footprintUuid, name: footprintName, source: '' }),
+        Footprints: '[]',
+      }
       records.push({
-        type: 'LINE',
+        type: 'COMPONENT',
+        id: compId,
+        payload: {
+          partId,
+          x,
+          y,
+          rotation: 0,
+          isMirror: false,
+          attrs,
+          locked: false,
+          zIndex: nextZ++,
+          yAxisDirection: 'up',
+        },
+      })
+      records.push({
+        type: 'ATTR',
         id: idGen(),
         payload: {
-          lineGroup: wireId,
-          startX: s.x1,
-          startY: s.y1,
-          endX: s.x2,
-          endY: s.y2,
+          x: x + geom.des.x,
+          y: y + geom.des.y,
+          rotation: 0,
+          color: null,
+          fontFamily: null,
+          fontSize: geom.des.fontSize,
+          fontWeight: null,
+          italic: null,
+          underline: null,
+          strikeout: null,
+          align: geom.des.align,
+          value: part.ref,
+          keyVisible: false,
+          valueVisible: true,
+          key: 'Designator',
+          fillColor: null,
+          parentId: compId,
+          zIndex: nextZ++,
+          locked: false,
           yAxisDirection: 'up',
-          strokeColor: null,
-          strokeStyle: null,
-          fillColor: '',
-          strokeWidth: null,
-          fillStyle: null,
+        },
+      })
+      records.push({
+        type: 'ATTR',
+        id: idGen(),
+        payload: {
+          x: x + geom.val.x,
+          y: y + geom.val.y,
+          rotation: 0,
+          color: null,
+          fontFamily: null,
+          fontSize: geom.val.fontSize,
+          fontWeight: null,
+          italic: null,
+          underline: null,
+          strikeout: null,
+          align: geom.val.align,
+          value: part.value,
+          keyVisible: false,
+          valueVisible: true,
+          key: 'Value',
+          fillColor: null,
+          parentId: compId,
+          zIndex: nextZ++,
+          locked: false,
+          yAxisDirection: 'up',
         },
       })
     }
-    records.push({
-      type: 'ATTR',
-      id: idGen(),
-      payload: {
-        zIndex: nextZ++,
-        parentId: wireId,
-        key: 'NET',
-        value: net,
-        keyVisible: false,
-        valueVisible: false,
-        x: labelX,
-        y: labelY,
-        rotation: 0,
-        color: null,
-        fillColor: null,
-        fontFamily: null,
-        fontSize: 7,
-        underline: null,
-        italic: null,
-        fontWeight: null,
-        align: 'CENTER_MIDDLE',
-        strikeout: null,
-        locked: false,
-        yAxisDirection: 'up',
-      },
-    })
   }
 
-  for (const [net, refs] of Object.entries(design.nets)) {
-    const points = refs.map(r => pinPoint(r.ref, r.pin))
-    if (points.length < 2) throw new Error(`net ${net} has fewer than 2 pins`)
-    const blockIds = new Set(refs.map(r => placedByRef.get(r.ref)!.blockId))
-    const local = blockIds.size === 1 && net.startsWith(`${[...blockIds][0]}_`)
-
-    if (!local) {
-      for (const pt of points) {
-        const ax = pt.x + pt.dx * STUB
-        const ay = pt.y + pt.dy * STUB
-        emitWire(net, [{ x1: pt.x, y1: pt.y, x2: ax, y2: ay }], ax, ay)
+  for (const layout of layouts) {
+    for (const { geom, x, y } of layout.placed) {
+      for (const route of geom.routes) {
+        const wireId = idGen()
+        records.push({
+          type: 'WIRE',
+          id: wireId,
+          payload: { zIndex: nextZ++, yAxisDirection: 'up', locked: false },
+        })
+        for (const s of route.segments) {
+          records.push({
+            type: 'LINE',
+            id: idGen(),
+            payload: {
+              lineGroup: wireId,
+              startX: x + s.x1,
+              startY: y + s.y1,
+              endX: x + s.x2,
+              endY: y + s.y2,
+              yAxisDirection: 'up',
+              strokeColor: null,
+              strokeStyle: null,
+              fillColor: '',
+              strokeWidth: null,
+              fillStyle: null,
+            },
+          })
+        }
+        records.push({
+          type: 'ATTR',
+          id: idGen(),
+          payload: {
+            zIndex: nextZ++,
+            parentId: wireId,
+            key: 'NET',
+            value: route.net,
+            keyVisible: false,
+            valueVisible: true,
+            x: x + route.label.x,
+            y: y + route.label.y,
+            rotation: 0,
+            color: null,
+            fillColor: null,
+            fontFamily: null,
+            fontSize: route.label.fontSize,
+            underline: null,
+            italic: null,
+            fontWeight: null,
+            align: route.label.align,
+            strikeout: null,
+            locked: false,
+            yAxisDirection: 'up',
+          },
+        })
+        for (const glyph of route.glyphs) {
+          records.push({
+            type: 'POLY',
+            id: idGen(),
+            payload: {
+              locked: false,
+              zIndex: nextZ++,
+              yAxisDirection: 'up',
+              points: glyph.map(pt => ({ x: x + pt.x, y: y + pt.y })),
+              closed: false,
+              startShape: null,
+              endShape: null,
+              strokeColor: null,
+              strokeStyle: null,
+              fillColor: null,
+              strokeWidth: null,
+              fillStyle: null,
+            },
+          })
+        }
       }
-      continue
     }
-
-    const segments: Segment[] = []
-    const anchors = points.map(pt => ({ x: pt.x + pt.dx * STUB, y: pt.y + pt.dy * STUB }))
-    points.forEach((pt, i) => {
-      addSegment(segments, pt.x, pt.y, anchors[i].x, anchors[i].y)
-    })
-    for (let i = 1; i < anchors.length; i++) {
-      connectOrthogonal(segments, anchors[i - 1].x, anchors[i - 1].y, anchors[i].x, anchors[i].y)
-    }
-    emitWire(net, segments, anchors[0].x, anchors[0].y)
   }
 
   return records
