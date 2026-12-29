@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { DEFAULT_ALLOW, DOMAIN_SECTION, isToolAllowed, refusalReason } from './domain-lock.ts'
+import { createTools } from './tools.ts'
 
 export const name = 'wish-easyeda-bundle'
 export const inject = ['tools', 'systemPrompt']
@@ -17,6 +18,9 @@ export function apply(ctx: Context, config: Config = {}) {
     order: 900,
     text: DOMAIN_SECTION,
   })
+
+  const { defs } = createTools()
+  for (const def of defs) ctx.tools.register(def)
 
   if (config.lock === false) {
     console.log('[wish-easyeda] domain-lock disabled')
