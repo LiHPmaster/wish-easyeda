@@ -6,7 +6,7 @@
   "workspaces": ["packages/*"],
   "bin": { "wish-easyeda": "./bin/wish-easyeda.mjs" },
   "scripts": {
-    "start": "wish-easyeda",
+    "start": "node ./bin/wish-easyeda.mjs",
     "test": "node --test \"packages/*/test/*.test.ts\""
   },
   "devDependencies": {
