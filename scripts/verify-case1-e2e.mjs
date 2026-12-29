@@ -51,9 +51,9 @@ try {
   assert.equal(parsed.ok, true)
   assert.equal(resolve(parsed.outputs.report), resolve(reportPath))
 
-  // 与 M1b6 基线一致
-  assert.equal(report.generated.lines, 81, `lines ${report.generated.lines}`)
-  assert.equal(report.generated.vias, 48, `vias ${report.generated.vias}`)
+  // 与 M3b 新 PCB 布局基线一致
+  assert.equal(report.generated.lines, 85, `lines ${report.generated.lines}`)
+  assert.equal(report.generated.vias, 43, `vias ${report.generated.vias}`)
   assert.equal(report.generated.components, 16, `components ${report.generated.components}`)
 
   // 5. artifacts 四个文件存在非空且签名正确

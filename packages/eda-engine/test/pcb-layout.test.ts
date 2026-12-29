@@ -97,7 +97,7 @@ test('PCB 布局：元件外框不重叠、分块紧凑、整体覆盖率 ≥50%
   assert.ok((y2 - y1) / CASE1_BOARD.h >= 0.5, `content height coverage ${(y2 - y1) / CASE1_BOARD.h}`)
 })
 
-test('PCB 丝印：位号/值正立加粗、不重叠、不压焊盘、不出板', () => {
+test('PCB 丝印：位号/值正立大字号、不重叠、不压焊盘、不出板', () => {
   const d = resolveDesign('case1', case1(), CASE1_TEMPLATES)
   const pl = defaultPlacement(d)
   const records = emitPcb(d)
@@ -141,13 +141,13 @@ test('PCB 丝印：位号/值正立加粗、不重叠、不压焊盘、不出板
   }
 })
 
-test('PCB 走线：最短布局下布通且最长单段受控', () => {
+test('PCB 走线：重做布局下布通且最长单段受控', () => {
   const d = resolveDesign('case1', case1(), CASE1_TEMPLATES)
   const pl = defaultPlacement(d)
   const routed = routeNets(d, pl, CASE1_BOARD.w, CASE1_BOARD.h)
   assert.deepEqual(routed.failures, [])
   const longest = Math.max(...routed.tracks.map(t => Math.hypot(t.x2 - t.x1, t.y2 - t.y1)))
-  assert.ok(longest <= 1700, `longest track ${longest} <= 1700 mil`)
+  assert.ok(longest <= 1400, `longest track ${longest} <= 1400 mil`)
   assert.ok(routed.tracks.length > 0 && routed.vias.length > 0)
 })
 

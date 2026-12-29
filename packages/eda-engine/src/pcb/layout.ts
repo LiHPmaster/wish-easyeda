@@ -20,20 +20,20 @@ export const CASE1_BOARD = { w: 3300, h: 2200 }
 // 右下方 555 振荡与 LED；功能块内元件贴近对应引脚，走线短直。
 export const CASE1_PLACEMENT: Record<string, Placement> = {
   J1: { x: 360, y: 420 },
-  R1: { x: 340, y: 750 },
+  R1: { x: 310, y: 750 },
   R2: { x: 450, y: 1020 },
   U1: { x: 1080, y: 1120 },
-  R3: { x: 960, y: 760 },
-  C1: { x: 1170, y: 760 },
-  C2: { x: 1370, y: 1180 },
+  R3: { x: 960, y: 820 },
+  C1: { x: 1200, y: 760 },
+  C2: { x: 1330, y: 1400 },
   J2: { x: 1650, y: 1180 },
   U2: { x: 2400, y: 1200 },
   R4: { x: 2110, y: 1340 },
-  R5: { x: 2270, y: 1560 },
+  R5: { x: 2200, y: 1600 },
   C3: { x: 2320, y: 830 },
   C4: { x: 2700, y: 1340 },
   C5: { x: 2530, y: 830 },
-  R6: { x: 2700, y: 950 },
+  R6: { x: 2740, y: 950 },
   D1: { x: 3030, y: 950 },
 }
 
@@ -61,10 +61,10 @@ export function rotatePoint(x: number, y: number, angle: number): [number, numbe
   return [x * Math.cos(a) - y * Math.sin(a) + 0, x * Math.sin(a) + y * Math.cos(a) + 0]
 }
 
-/** 位号/值丝印近似宽度：ASCII 按 0.65×字号，中文按字号 */
+/** 位号/值丝印近似宽度：ASCII 按 0.74×字号（实测 lceda-pro 字宽），中文按字号 */
 export function pcbTextWidth(text: string, fontSize: number): number {
   let w = 0
-  for (const ch of text) w += ch.codePointAt(0)! > 0x2e80 ? fontSize : fontSize * 0.65
+  for (const ch of text) w += ch.codePointAt(0)! > 0x2e80 ? fontSize : fontSize * 0.74
   return w
 }
 
@@ -159,21 +159,46 @@ export interface SilkTextPlacement {
   valueBox: Box
 }
 
-/** 位号与值两行横排正立放在元件外框上方 */
+// 默认标注在元件上方；底部元件放下方、板边连接器放右侧，避开上方走线通道
+export const SILK_TEXT_SIDE: Record<string, 'above' | 'below' | 'right'> = {
+  J1: 'right',
+  R3: 'below',
+  C1: 'right',
+  C3: 'below',
+  C5: 'below',
+  R6: 'below',
+  D1: 'below',
+}
+
+/** 位号与值两行横排正立放在元件外框外侧 */
 export function silkTextPlacement(deviceKey: string, ref: string, value: string, pos: Placement): SilkTextPlacement {
   const frame = worldFrame(deviceKey, pos)
   const fs = PCB_ATTR_FONT_SIZE
   const lineH = fs * 1.2
-  const desY = frame.y2 + PCB_ATTR_FRAME_GAP
-  const valY = desY + lineH + PCB_ATTR_LINE_GAP
   const desW = pcbTextWidth(ref, fs)
   const valW = pcbTextWidth(value, fs)
-  const desX = pos.x - desW / 2
-  const valX = pos.x - valW / 2
+  const side = SILK_TEXT_SIDE[ref] ?? 'above'
+  let des: { x: number; y: number }
+  let val: { x: number; y: number }
+  if (side === 'below') {
+    const valY = frame.y1 - PCB_ATTR_FRAME_GAP - lineH
+    const desY = valY - PCB_ATTR_LINE_GAP - lineH
+    des = { x: pos.x - desW / 2, y: desY }
+    val = { x: pos.x - valW / 2, y: valY }
+  } else if (side === 'right') {
+    const top = pos.y + lineH + PCB_ATTR_LINE_GAP / 2
+    des = { x: frame.x2 + PCB_ATTR_FRAME_GAP + 10, y: top - lineH }
+    val = { x: frame.x2 + PCB_ATTR_FRAME_GAP + 10, y: top - lineH - PCB_ATTR_LINE_GAP - lineH }
+  } else {
+    const desY = frame.y2 + PCB_ATTR_FRAME_GAP
+    const valY = desY + lineH + PCB_ATTR_LINE_GAP
+    des = { x: pos.x - desW / 2, y: desY }
+    val = { x: pos.x - valW / 2, y: valY }
+  }
   return {
-    designator: { x: desX, y: desY },
-    value: { x: valX, y: valY },
-    designatorBox: { x1: desX, y1: desY, x2: desX + desW, y2: desY + lineH },
-    valueBox: { x1: valX, y1: valY, x2: valX + valW, y2: valY + lineH },
+    designator: des,
+    value: val,
+    designatorBox: { x1: des.x, y1: des.y, x2: des.x + desW, y2: des.y + lineH },
+    valueBox: { x1: val.x, y1: val.y, x2: val.x + valW, y2: val.y + lineH },
   }
 }
