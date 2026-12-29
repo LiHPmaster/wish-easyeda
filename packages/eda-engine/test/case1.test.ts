@@ -26,10 +26,12 @@ test('关键网络拓扑', () => {
   assert.deepEqual(refs(d, 'VBAT'), ['U1.5', 'C2.1', 'J2.1', 'U2.4', 'U2.8', 'R4.1', 'C5.1'])
   assert.deepEqual(refs(d, 'osc1_TRIG'), ['U2.2', 'U2.6', 'R5.2', 'C3.1'])
   assert.deepEqual(refs(d, 'osc1_DISCH'), ['U2.7', 'R4.2', 'R5.1'])
-  assert.deepEqual(refs(d, 'LED_IN'), ['R6.2', 'D1.A'])
-  assert.equal(d.nets['GND'].length, 15)
-  assert.ok(refs(d, 'VBUS').includes('U1.4'))
-  assert.ok(refs(d, 'VBUS').includes('U1.8'))
+  assert.deepEqual(refs(d, 'LED_IN'), ['R6.2', 'D1.2'])
+  assert.equal(d.nets['GND'].length, 18)
+  assert.deepEqual(refs(d, 'VBUS'), ['J1.A4', 'J1.A9', 'J1.B4', 'J1.B9', 'U1.4', 'U1.8', 'C1.1'])
+  assert.deepEqual(refs(d, 'GND').slice(0, 4), ['J1.A1', 'J1.A12', 'J1.B1', 'J1.B12'])
+  assert.ok(refs(d, 'usb1_CC1').includes('J1.A5'))
+  assert.ok(refs(d, 'usb1_CC2').includes('J1.B5'))
 })
 
 test('未知块类型与重复块 id 抛错', () => {
