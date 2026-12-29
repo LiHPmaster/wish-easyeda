@@ -4,16 +4,31 @@ import { apply } from '../src/index.ts'
 
 function fakeCtx() {
   const sections: any[] = []
+  const tools: any[] = []
   let pre: any
   return {
     ctx: {
+      tools: { register: (d: any) => { tools.push(d); return () => {} } },
       systemPrompt: { section: (s: any) => { sections.push(s); return () => {} } },
       on: (ev: string, fn: any) => { if (ev === 'tools/pre-execute') pre = fn; return () => {} },
     },
     sections,
+    tools,
     pre: (exec: any, next: () => Promise<any>) => (pre ? pre(exec, next) : next()),
   }
 }
+
+test('注册 4 个 EDA 工具', () => {
+  const { ctx, tools } = fakeCtx()
+  apply(ctx as any)
+  assert.deepEqual(tools.map((d: any) => d.name), ['wish_plan', 'wish_build', 'board_inspect', 'board_check'])
+})
+
+test('lock:false 时仍注册工具', () => {
+  const { ctx, tools } = fakeCtx()
+  apply(ctx as any, { lock: false })
+  assert.equal(tools.length, 4)
+})
 
 test('注册域提示段', () => {
   const { ctx, sections } = fakeCtx()
