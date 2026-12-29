@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createTools } from '../src/tools.ts'
 import type { BuildReport } from '../../eda-pipeline/src/build.ts'
+import type { ExportResult } from '../../eda-bridge/src/export.ts'
 
 function makeReport(overrides: Partial<BuildReport> = {}): BuildReport {
   return {
@@ -31,9 +33,9 @@ const exec = () => ({ signal: new AbortController().signal }) as any
 const renderText = (def: any, args: any, value: any): string =>
   def.output.render(args, value).map((b: any) => b.text).join('\n')
 
-test('注册 4 个工具且名称正确', () => {
+test('注册 5 个工具且名称正确', () => {
   const { defs } = createTools({ build: async () => makeReport() })
-  assert.deepEqual(defs.map((d: any) => d.name), ['wish_plan', 'wish_build', 'board_inspect', 'board_check'])
+  assert.deepEqual(defs.map((d: any) => d.name), ['wish_plan', 'wish_build', 'board_inspect', 'board_check', 'board_export'])
   for (const d of defs as any[]) {
     assert.equal(d.output.schema.type, 'object')
     assert.equal(typeof d.execute, 'function')
@@ -42,6 +44,9 @@ test('注册 4 个工具且名称正确', () => {
   assert.equal(build.timeoutMs, 300000)
   const check = (defs as any[]).find(d => d.name === 'board_check')
   assert.equal(check.timeoutMs, 300000)
+  const exp = (defs as any[]).find(d => d.name === 'board_export')
+  assert.equal(exp.timeoutMs, 300000)
+  assert.equal(exp.parameters.properties.formats.type, 'array')
 })
 
 test('wish_plan 返回方案卡与唯一 planId', async () => {
@@ -136,4 +141,102 @@ test('board_check 重新构建并反映 ok/validate', async () => {
   assert.deepEqual(failed.validate, { schematic: false, pcb: true })
   assert.deepEqual(failed.errors, ['boom'])
   assert.equal(calls.length, 3)
+})
+
+function makeExport(overrides: Partial<ExportResult> = {}): ExportResult {
+  return {
+    ok: true,
+    outDir: 'X/exports',
+    formats: ['gerber'],
+    files: [{
+      format: 'gerber',
+      id: 'gerber',
+      file: 'X/exports/pcb-gerber.zip',
+      name: 'Gerber',
+      type: 'application/zip',
+      size: 100,
+      saved: true,
+      exists: true,
+      bytes: 100,
+    }],
+    errors: [],
+    ...overrides,
+  }
+}
+
+test('未构建时 board_export 返回提示', async () => {
+  const { defs } = createTools({ build: async () => makeReport(), export: async () => makeExport() })
+  const byName: Record<string, any> = Object.fromEntries((defs as any[]).map(d => [d.name, d]))
+  const res = await byName.board_export.execute({}, exec())
+  assert.equal(res.ok, false)
+  assert.deepEqual(res.files, [])
+  assert.ok(res.errors.some((e: string) => e.includes('尚未构建')))
+})
+
+test('board_export 调用 stub export 写 manifest 并传递 formats', async () => {
+  const outRoot = mkdtempSync(join(tmpdir(), 'wish-easyeda-export-test-'))
+  try {
+    const calls: Array<{ eprj3Path: string; outDir: string; formats?: string[] }> = []
+    const report = makeReport()
+    const { defs } = createTools({
+      outRoot,
+      now: () => 123,
+      build: async () => report,
+      export: async (opts) => {
+        calls.push(opts)
+        return makeExport({ outDir: opts.outDir, formats: opts.formats ?? ['gerber'] })
+      },
+    })
+    const byName: Record<string, any> = Object.fromEntries((defs as any[]).map(d => [d.name, d]))
+    const plan = await byName.wish_plan.execute({ request: '555 呼吸灯' }, exec())
+    await byName.wish_build.execute({ planId: plan.planId }, exec())
+
+    const res = await byName.board_export.execute({ formats: ['gerber'] }, exec())
+    assert.equal(res.ok, true)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].eprj3Path, report.project.eprj3)
+    assert.equal(calls[0].outDir, join(outRoot, plan.planId, 'exports'))
+    assert.deepEqual(calls[0].formats, ['gerber'])
+    assert.equal(res.outDir, join(outRoot, plan.planId, 'exports'))
+    assert.equal(res.files.length, 1)
+    assert.equal(res.manifestPath, join(outRoot, plan.planId, 'exports', 'manifest.json'))
+    assert.equal(existsSync(res.manifestPath), true)
+    const manifest = JSON.parse(readFileSync(res.manifestPath, 'utf8'))
+    assert.equal(manifest.ok, true)
+
+    const res2 = await byName.board_export.execute({ formats: [] }, exec())
+    assert.equal(res2.ok, true)
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1].formats, undefined)
+  } finally {
+    rmSync(outRoot, { recursive: true, force: true })
+  }
+})
+
+test('board_export 失败时保留 errors 并渲染摘要', async () => {
+  const outRoot = mkdtempSync(join(tmpdir(), 'wish-easyeda-export-fail-'))
+  try {
+    const stub = makeExport({ ok: false, errors: ['bom.csv: 未返回'] })
+    const { defs } = createTools({
+      outRoot,
+      now: () => 123,
+      build: async () => makeReport(),
+      export: async () => stub,
+    })
+    const byName: Record<string, any> = Object.fromEntries((defs as any[]).map(d => [d.name, d]))
+    const plan = await byName.wish_plan.execute({ request: '555 呼吸灯' }, exec())
+    await byName.wish_build.execute({ planId: plan.planId }, exec())
+    const res = await byName.board_export.execute({}, exec())
+    assert.equal(res.ok, false)
+    assert.deepEqual(res.errors, ['bom.csv: 未返回'])
+    const failedText = renderText(byName.board_export, {}, res)
+    assert.match(failedText, /FAILED/)
+    assert.ok(failedText.includes('bom.csv: 未返回'))
+
+    const okText = renderText(byName.board_export, {}, makeExport())
+    assert.match(okText, /OK/)
+    assert.ok(okText.includes('X/exports/pcb-gerber.zip'))
+  } finally {
+    rmSync(outRoot, { recursive: true, force: true })
+  }
 })
