@@ -1,3 +1,6 @@
 export { SCH_UNIT_MIL, milToSchUnit } from './units.ts'
 export { createIdGen, isValidDocId } from './ids.ts'
 export { docHead, serializeRecords, type DocRecord } from './records.ts'
+export { resolveDesign } from './design.ts'
+export { CASE1_TEMPLATES, case1 } from './blocks/index.ts'
+export type { BlockInstance, BlockTemplate, Design, DesignPart, PinRef, TemplatePart } from './types.ts'
