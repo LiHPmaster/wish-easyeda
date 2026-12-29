@@ -1,0 +1,3 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"PCB","uuid":"aaaaaaaaaaaaaaaa","client":"aaaaaaaaaaaaaaaa"}|
+{"type":"META","ticket":2,"id":"META"}||{"board":"aaaaaaaaaaaaaaaa","parent":"","title":"PCB1","source":"","zIndex":null}|
+{"type":"CANVAS","ticket":3,"id":"CANVAS"}||{"originX":0,"originY":0,"unit":"mm","gridXSize":10,"gridYSize":10,"snapXSize":10,"snapYSize":10,"altSnapXSize":5,"altSnapYSize":5,"gridType":"GRID","multiGridType":"GRID","multiGridRatio":5,"highlightValue":0.5,"layerBrightness":"NORMAL"}|
