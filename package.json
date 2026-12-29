@@ -1,0 +1,13 @@
+{
+  "name": "wish-easyeda",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "node --test \"packages/*/test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh": "0.4.0-rc.1"
+  }
+}
