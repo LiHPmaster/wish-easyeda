@@ -11,7 +11,7 @@ function fakeCtx() {
       on: (ev: string, fn: any) => { if (ev === 'tools/pre-execute') pre = fn; return () => {} },
     },
     sections,
-    pre: (exec: any, next: () => Promise<any>) => pre(exec, next),
+    pre: (exec: any, next: () => Promise<any>) => (pre ? pre(exec, next) : next()),
   }
 }
 
