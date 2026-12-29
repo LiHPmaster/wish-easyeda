@@ -171,12 +171,12 @@ try {
   assert.ok(imgSize > 0, 'pcb screenshot non-empty')
   assert.equal(readFileSync(res.image.file).subarray(0, 4).toString('hex'), '89504e47', 'png signature')
 
-  // 5. 无残留 alive 会话
+  // 5. 本次会话已关闭（不检查其他进程的会话，避免误伤）
   const sess = runLceda(['session', 'list'])
   const sessOut = JSON.parse(sess.stdout)
   const sessAll = Array.isArray(sessOut.value) ? sessOut.value : Array.isArray(sessOut) ? sessOut : []
-  const alive = sessAll.filter(s => s && s.status !== 'closed')
-  assert.equal(alive.length, 0, `no alive sessions: ${JSON.stringify(alive)}`)
+  const mine = sessAll.find(s => s && (s.sessionId === sessionId || s.id === sessionId))
+  assert.ok(!mine || mine.status === 'closed', `own session still alive: ${JSON.stringify(mine)}`)
 
   console.log(JSON.stringify({
     validate: pcbValidate,
