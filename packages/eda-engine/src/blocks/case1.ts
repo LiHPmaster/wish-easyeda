@@ -12,7 +12,7 @@ export const usbCInput: BlockTemplate = {
   ports: ['VBUS', 'GND'],
   params: {},
   build: (): TemplatePart[] => [
-    { kind: 'J', value: 'USB-C-16P', device: 'USB-C-16P', footprint: 'USB-C-SMT-16P', pins: { VBUS: 'VBUS', GND: 'GND', CC1: '~CC1', CC2: '~CC2' } },
+    { kind: 'J', value: 'USB-C-16P', device: 'USB-C-16P', footprint: 'USB-C-SMT-16P', pins: { A4: 'VBUS', A9: 'VBUS', B4: 'VBUS', B9: 'VBUS', A1: 'GND', A12: 'GND', B1: 'GND', B12: 'GND', A5: '~CC1', B5: '~CC2' } },
     { kind: 'R', value: '5.1k', device: 'RES-0603', footprint: 'R0603', pins: { '1': '~CC1', '2': 'GND' } },
     { kind: 'R', value: '5.1k', device: 'RES-0603', footprint: 'R0603', pins: { '1': '~CC2', '2': 'GND' } },
   ],
@@ -67,7 +67,7 @@ export const ledIndicator: BlockTemplate = {
   ports: ['LED_IN', 'GND'],
   params: {},
   build: (): TemplatePart[] => [
-    { kind: 'D', value: 'LED', device: 'LED-0805', footprint: 'LED0805', pins: { A: 'LED_IN', K: 'GND' } },
+    { kind: 'D', value: 'LED', device: 'LED-0805', footprint: 'LED0805', pins: { '2': 'LED_IN', '1': 'GND' } },
   ],
 }
 
