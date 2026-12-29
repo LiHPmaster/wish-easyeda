@@ -33,6 +33,8 @@ npm test
 
 命令行端到端用例 1（需本机 `lceda-pro`）：`npm run build:case1 -- --out ./out-case1 [--export]`，产出 `out-case1/report.json`、`artifacts/`（BOM 与截图）与 `project/` 工程目录；带 `--export` 额外导出 Gerber/BOM/PnP/STEP/原理图 PDF·PNG·SVG/PCB PDF/DXF 到 `<out>/exports` 并写 `manifest.json`。
 
+原理图生成遵循 `skills/readable-schematic/SKILL.md`：分块自左向右、电源在上与 GND 在下、跨网络用可见网络名标签与电源/GND 符号、文字正立且互不重叠。
+
 设计文档：`docs/superpowers/specs/2026-12-29-wish-easyeda-design.md`
 
 ## License

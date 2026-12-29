@@ -49,7 +49,7 @@ const BLOCK_GAP = 180
 const BLOCK_PAD = 40
 const TITLE_TOP_PAD = 20
 const TITLE_BAND_PAD = 30
-const PART_V_GAP = 120
+const PART_V_GAP = 160
 const STUB = 40
 const COL_STEP = 10
 const LANE_GAP = 8
@@ -350,14 +350,27 @@ function buildPartGeom(part: DesignPart, dev: LibDevice, pinNet: Map<string, str
     desGap += 4
     desBox = textBox(cx, sb.y2 + desGap, 'CENTER_BOTTOM', part.ref, LABEL_FONT)
   }
-  let valGap = ATTR_GAP
-  let valBox = textBox(cx, sb.y1 - valGap, 'CENTER_TOP', part.value, LABEL_FONT)
-  while ((valBox.y2 > sb.y1 || !free(valBox)) && valGap < 600) {
-    valGap += 4
-    valBox = textBox(cx, sb.y1 - valGap, 'CENTER_TOP', part.value, LABEL_FONT)
-  }
   const des: AttrPos = { x: cx, y: sb.y2 + desGap, align: 'CENTER_BOTTOM', fontSize: LABEL_FONT }
-  const val: AttrPos = { x: cx, y: sb.y1 - valGap, align: 'CENTER_TOP', fontSize: LABEL_FONT }
+  let val: AttrPos
+  let valBox: Box
+  if (sides.down.length + sides.up.length > 0) {
+    // 底部引脚及其符号占据正下方，值叠在位号上方，保持贴近元件
+    let valY = desBox.y2 + 8
+    valBox = textBox(cx, valY, 'CENTER_BOTTOM', part.value, LABEL_FONT)
+    while (!free(valBox) && valY < sb.y2 + 600) {
+      valY += 4
+      valBox = textBox(cx, valY, 'CENTER_BOTTOM', part.value, LABEL_FONT)
+    }
+    val = { x: cx, y: valY, align: 'CENTER_BOTTOM', fontSize: LABEL_FONT }
+  } else {
+    let valGap = ATTR_GAP
+    valBox = textBox(cx, sb.y1 - valGap, 'CENTER_TOP', part.value, LABEL_FONT)
+    while ((valBox.y2 > sb.y1 || !free(valBox)) && valGap < 600) {
+      valGap += 4
+      valBox = textBox(cx, sb.y1 - valGap, 'CENTER_TOP', part.value, LABEL_FONT)
+    }
+    val = { x: cx, y: sb.y1 - valGap, align: 'CENTER_TOP', fontSize: LABEL_FONT }
+  }
 
   let bbox: Box | null = { ...sb }
   bbox = union(bbox, desBox)
