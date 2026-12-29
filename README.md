@@ -29,6 +29,8 @@ npm start -- --no-open --port 3081
 npm test
 ```
 
+模型可在会话中调用 `wish_plan` / `wish_build` / `board_inspect` / `board_check` 完成用例 1 构建（当前仅内置用例 1 方案；产物默认在 `<cwd>/wish-out/<planId>`，可用 `WISH_OUT_ROOT` 覆盖）。
+
 命令行端到端用例 1（需本机 `lceda-pro`）：`npm run build:case1 -- --out ./out-case1`，产出 `out-case1/report.json`、`artifacts/`（BOM 与截图）与 `project/` 工程目录。
 
 设计文档：`docs/superpowers/specs/2026-12-29-wish-easyeda-design.md`
