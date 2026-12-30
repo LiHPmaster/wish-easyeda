@@ -16,12 +16,22 @@
 
 ```sh
 npm install
-npx dsh --profile wish-easyeda --from-default-profile web --help
-npx dsh plugin --profile wish-easyeda add ./packages/wish-easyeda-bundle
-npm start -- --no-open --port 3081
 ```
 
-浏览器打开 http://127.0.0.1:3081 。首次使用需在 DSH 设置页填 DeepSeek API Key。
+双击 `wish-easyeda.cmd`，或执行 `npm start`（`node ./bin/wish-easyeda-app.mjs`），会启动本机服务并以独立窗口打开「许愿式硬件开发」桌面界面（本机 Edge/Chrome 的 app 模式窗口，无地址栏与标签页）。
+
+- 首次进入按引导完成模型配置：接口格式二选一（OpenAI 兼容 / Anthropic 兼容），填写接口地址、API Key 与模型名。无需注册或登录任何账号。
+- 本机环境卡片显示嘉立创EDA专业版（`lceda-pro` 4.1.70+）检测状态，可随时重新检测。
+- 应用数据目录默认 `~/.wish-easyeda`（可用环境变量 `WISH_EASYEDA_HOME` 覆盖），包含 `config.json`、会话工作区 `workspace/`、窗口数据目录 `window/`。API Key 只保存在本机 `config.json`（0600）并在运行时通过环境变量传给模型子进程，不写入其它文件。
+- 常用参数：`npm start -- --port 3210`；`npm run desktop:dev`（仅启动本机服务并打印地址，不开窗口）；`WISH_DESKTOP_STUB=1 npm run desktop:dev` 可在不配置模型的假数据模式下预览界面。
+
+底层框架（DeepSeek Harness / DSH）仅作为后台运行时由 SDK 协议驱动，界面与引导均为自有实现。旧的 DSH Web 界面仅保留作开发调试：
+
+```sh
+npx dsh --profile wish-easyeda --from-default-profile web --help
+npx dsh plugin --profile wish-easyeda add ./packages/wish-easyeda-bundle
+npm run start:dsh-web -- --no-open --port 3081
+```
 
 ## 开发
 

@@ -6,7 +6,9 @@
   "workspaces": ["packages/*"],
   "bin": { "wish-easyeda": "./bin/wish-easyeda.mjs" },
   "scripts": {
-    "start": "node ./bin/wish-easyeda.mjs",
+    "start": "node ./bin/wish-easyeda-app.mjs",
+    "start:dsh-web": "node ./bin/wish-easyeda.mjs",
+    "desktop:dev": "node ./bin/wish-easyeda-app.mjs --no-window",
     "test": "node --test \"packages/*/test/*.test.ts\"",
     "build:case1": "node packages/eda-pipeline/src/cli.ts",
     "verify:case1-export": "node scripts/verify-case1-export.mjs"
